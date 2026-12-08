@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+const API_URL = process.env.REACT_APP_API_URL;
 
 const apiClient = axios.create({
   baseURL: API_URL,
@@ -26,7 +26,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/signin';
+      window.location.href = '/sign-in';
     }
     return Promise.reject(error);
   }
@@ -57,6 +57,20 @@ export const contactsAPI = {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
   delete: (id) => apiClient.delete(`/contacts/${id}`),
+};
+
+export const spmUploadAPI = {
+  upload: (formData) =>
+    apiClient.post('/spm-upload/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  getList: (params) => apiClient.get('/spm-upload', { params }),
+  getPerSatker: (params) => apiClient.get('/spm-upload/per-satker', { params }),
+  getRincianSatker: (params) => apiClient.get('/spm-upload/rincian-satker', { params }),
+  getPeriods: () => apiClient.get('/spm-upload/periods'),
+  getDashboardSummary: (params) => apiClient.get('/spm-upload/dashboard-summary', { params }),
+  getDashboardTrend: (params) => apiClient.get('/spm-upload/dashboard-trend', { params }),
+  getDashboardJenisKegiatan: (params) => apiClient.get('/spm-upload/dashboard-jenis-kegiatan', { params }),
 };
 
 export default apiClient;

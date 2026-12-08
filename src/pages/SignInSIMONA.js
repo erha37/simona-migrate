@@ -41,7 +41,7 @@ const Logo = styled.div`
   }
 `;
 
-function SignIn() {
+function SignIn({ onLoginSuccess }) {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -55,13 +55,15 @@ function SignIn() {
       const response = await authAPI.login(values.username, values.password);
       
       if (response.data.status === "success") {
-        const { token, user } = response.data.data;
+        const { token, user } = response.data;
         
         // Store token & user info
         localStorage.setItem("token", token);
         localStorage.setItem("user", JSON.stringify(user));
-        
-        // Redirect to dashboard
+
+        // Kabari App.js supaya state isAuthenticated ikut ter-update,
+        // baru redirect ke dashboard
+        onLoginSuccess?.();
         history.push("/dashboard");
       } else {
         setError(response.data.msg || "Login gagal");

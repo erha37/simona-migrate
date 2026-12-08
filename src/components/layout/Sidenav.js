@@ -42,6 +42,26 @@ function Sidenav({ color }) {
     </svg>,
   ];
 
+  const spmUpload = [
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      key={0}
+    >
+      <path
+        d="M10 2C10.5523 2 11 2.44772 11 3V10.5858L13.2929 8.29289C13.6834 7.90237 14.3166 7.90237 14.7071 8.29289C15.0976 8.68342 15.0976 9.31658 14.7071 9.70711L10.7071 13.7071C10.3166 14.0976 9.68342 14.0976 9.29289 13.7071L5.29289 9.70711C4.90237 9.31658 4.90237 8.68342 5.29289 8.29289C5.68342 7.90237 6.31658 7.90237 6.70711 8.29289L9 10.5858V3C9 2.44772 9.44772 2 10 2Z"
+        fill={color}
+      ></path>
+      <path
+        d="M4 15C4 14.4477 3.55228 14 3 14C2.44772 14 2 14.4477 2 15V16C2 17.1046 2.89543 18 4 18H16C17.1046 18 18 17.1046 18 16V15C18 14.4477 17.5523 14 17 14C16.4477 14 16 14.4477 16 15V16H4V15Z"
+        fill={color}
+      ></path>
+    </svg>,
+  ];
+
   const tables = [
     <svg
       width="20"
@@ -181,7 +201,20 @@ function Sidenav({ color }) {
             <span className="label">Dashboard</span>
           </NavLink>
         </Menu.Item>
-        <Menu.Item key="2">
+        <Menu.Item key="9">
+          <NavLink to="/spm-upload">
+            <span
+              className="icon"
+              style={{
+                background: page === "spm-upload" ? color : "",
+              }}
+            >
+              {spmUpload}
+            </span>
+            <span className="label">Upload SPM</span>
+          </NavLink>
+        </Menu.Item>
+        {/* <Menu.Item key="2">
           <NavLink to="/tables">
             <span
               className="icon"
@@ -219,7 +252,7 @@ function Sidenav({ color }) {
             </span>
             <span className="label">RTL</span>
           </NavLink>
-        </Menu.Item>
+        </Menu.Item> */}
         <Menu.Item className="menu-item-header" key="5">
           Account Pages
         </Menu.Item>

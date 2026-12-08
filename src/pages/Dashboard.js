@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Card,
   Col,
@@ -11,18 +11,14 @@ import {
   Spin,
   Alert,
   Tooltip,
-  Divider,
 } from "antd";
 import {
-  ArrowUpOutlined,
-  ArrowDownOutlined,
-  FilterOutlined,
-  DownloadOutlined,
   ReloadOutlined,
-  SettingOutlined,
+  BankOutlined,
+  WalletOutlined,
 } from "@ant-design/icons";
 import ApexChart from "react-apexcharts";
-import { dashboardAPI } from "../services/api";
+import { spmUploadAPI } from "../services/api";
 import styled from "styled-components";
 import simonaTheme from "../theme/simonaTheme";
 
@@ -37,7 +33,7 @@ const StyledCard = styled(Card)`
   border: none;
   box-shadow: ${simonaTheme.shadows.md};
   transition: box-shadow ${simonaTheme.transition.normal}, transform ${simonaTheme.transition.fast};
-  
+
   &:hover {
     box-shadow: ${simonaTheme.shadows.lg};
     transform: translateY(-2px);
@@ -45,21 +41,23 @@ const StyledCard = styled(Card)`
 `;
 
 const StatisticCard = styled(StyledCard)`
-  background: ${props => props.gradient || `linear-gradient(135deg, ${simonaTheme.primary[500]} 0%, ${simonaTheme.primary[600]} 100%)`};
+  background: ${(props) =>
+    props.gradient ||
+    `linear-gradient(135deg, ${simonaTheme.primary[500]} 0%, ${simonaTheme.primary[600]} 100%)`};
   color: white;
-  
+
   .ant-statistic-title {
     color: rgba(255, 255, 255, 0.8);
     font-size: ${simonaTheme.typography.body2.fontSize};
     font-weight: 500;
   }
-  
+
   .ant-statistic-content {
     color: white;
     font-size: ${simonaTheme.typography.h3.fontSize};
     font-weight: 700;
   }
-  
+
   .ant-statistic-content-value {
     color: white;
   }
@@ -72,20 +70,13 @@ const Header = styled.div`
   margin-bottom: ${simonaTheme.spacing.xl};
   padding-bottom: ${simonaTheme.spacing.md};
   border-bottom: 1px solid ${simonaTheme.border.light};
-  
+
   h1 {
     margin: 0;
     color: ${simonaTheme.neutral[900]};
     font-size: ${simonaTheme.typography.h2.fontSize};
     font-weight: ${simonaTheme.typography.h2.fontWeight};
   }
-`;
-
-const SectionHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: ${simonaTheme.spacing.md};
 `;
 
 const StatsRow = styled(Row)`
@@ -102,258 +93,217 @@ const ActionButtons = styled.div`
   align-items: center;
 `;
 
-const CardTitle = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: ${simonaTheme.spacing.md};
-  padding-bottom: ${simonaTheme.spacing.sm};
-  border-bottom: 1px solid ${simonaTheme.border.light};
-  
-  h3 {
-    margin: 0;
-    color: ${simonaTheme.neutral[800]};
-    font-size: ${simonaTheme.typography.h3.fontSize};
-    font-weight: ${simonaTheme.typography.h3.fontWeight};
-  }
-`;
+const BULAN_LABEL = {
+  "1": "Jan", "2": "Feb", "3": "Mar", "4": "Apr", "5": "Mei", "6": "Jun",
+  "7": "Jul", "8": "Agu", "9": "Sep", "10": "Okt", "11": "Nov", "12": "Des",
+};
+
+function toMiliar(rupiah) {
+  return Math.round((Number(rupiah) || 0) / 1_000_000_000 * 100) / 100;
+}
+
+function formatRupiah(value) {
+  const n = Number(value) || 0;
+  return "Rp " + n.toLocaleString("id-ID");
+}
 
 function Dashboard() {
   const { Title, Text } = Typography;
-  const currentYear = new Date().getFullYear();
+
+  const [periods, setPeriods] = useState([]); // [{bulan, tahun_anggaran}], terbaru dulu
+  const [selectedPeriod, setSelectedPeriod] = useState(null); // "bulan-tahun"
 
   const [summary, setSummary] = useState({
-    total_pagu: 0,
-    total_realisasi: 0,
-    total_unit: 0,
-    total_program: 0,
+    total_pagu: 0, total_realisasi: 0, total_sisa: 0,
+    persen_realisasi: 0, jumlah_satker: 0,
   });
+  const [trend, setTrend] = useState([]);
+  const [jenisKegiatan, setJenisKegiatan] = useState([]);
+  const [topSatker, setTopSatker] = useState([]);
 
-  const [chartData, setChartData] = useState({ pagu: [], realisasi: [], sisa: [] });
-  const [realisasiPercent, setRealisasiPercent] = useState({ persen: [] });
-  const [topKegiatan, setTopKegiatan] = useState([]);
-  const [tahun, setTahun] = useState(currentYear);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [tahun]);
+  const periodParams = () => {
+    if (!selectedPeriod) return {};
+    const [bulan, tahun_anggaran] = selectedPeriod.split("-");
+    return { bulan, tahun_anggaran };
+  };
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [summaryRes, chartRes, realisasiRes, topRes] = await Promise.all([
-        dashboardAPI.getSummary(tahun),
-        dashboardAPI.getChartData(tahun),
-        dashboardAPI.getChartRealisasi(tahun),
-        dashboardAPI.getTopKegiatan(tahun, 10),
+      const params = periodParams();
+
+      const summaryRes = await spmUploadAPI.getDashboardSummary(params);
+      if (summaryRes.data.status !== "success") {
+        throw new Error(summaryRes.data.msg || "Gagal memuat ringkasan dashboard");
+      }
+      setSummary(summaryRes.data.data);
+
+      // periode tersedia dikirim bareng summary; isi pilihan filter kalau belum ada
+      const avail = summaryRes.data.periode_tersedia || [];
+      setPeriods(avail);
+      if (!selectedPeriod && summaryRes.data.data.bulan) {
+        setSelectedPeriod(`${summaryRes.data.data.bulan}-${summaryRes.data.data.tahun_anggaran}`);
+      }
+
+      const tahunAktif = summaryRes.data.data.tahun_anggaran;
+      const [trendRes, jenisRes, topRes] = await Promise.all([
+        spmUploadAPI.getDashboardTrend({ tahun_anggaran: tahunAktif }),
+        spmUploadAPI.getDashboardJenisKegiatan(params),
+        spmUploadAPI.getPerSatker({ ...params, sort_by: "realisasi", limit: 10 }),
       ]);
 
-      if (summaryRes.data.status === "success")
-        setSummary(summaryRes.data.data);
-      if (chartRes.data.status === "success")
-        setChartData(chartRes.data.data);
-      if (realisasiRes.data.status === "success")
-        setRealisasiPercent(realisasiRes.data.data);
-      if (topRes.data.status === "success")
-        setTopKegiatan(topRes.data.data);
+      if (trendRes.data.status === "success") setTrend(trendRes.data.data);
+      if (jenisRes.data.status === "success") setJenisKegiatan(jenisRes.data.data);
+      if (topRes.data.status === "success") setTopSatker(topRes.data.data);
     } catch (err) {
-      setError(err.response?.data?.msg || "Gagal memuat dashboard");
+      setError(err.response?.data?.msg || err.message || "Gagal memuat dashboard");
     } finally {
       setLoading(false);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPeriod]);
 
-  // Line chart config: Pagu vs Realisasi
-  const lineChartOptions = {
-    chart: {
-      type: "line",
-      toolbar: { show: true },
-      zoom: { enabled: true },
-      fontFamily: simonaTheme.typography.fontFamily,
-    },
-    stroke: {
-      curve: "smooth",
-      width: 3,
-    },
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  // ===== Chart: tren Pagu vs Realisasi per bulan (tahun berjalan) =====
+  const trendLineOptions = {
+    chart: { type: "line", toolbar: { show: true }, zoom: { enabled: true }, fontFamily: simonaTheme.typography.fontFamily },
+    stroke: { curve: "smooth", width: 3 },
     colors: [simonaTheme.chart.primary, simonaTheme.chart.success],
     xaxis: {
-      categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-      labels: {
-        style: { colors: simonaTheme.neutral[500], fontSize: '12px' },
-      },
+      categories: trend.map((t) => BULAN_LABEL[t.bulan] || t.bulan),
+      labels: { style: { colors: simonaTheme.neutral[500], fontSize: "12px" } },
       axisBorder: { show: false },
       axisTicks: { show: false },
     },
     yaxis: {
       title: { text: "Miliar (Rp)", style: { color: simonaTheme.neutral[600] } },
-      labels: {
-        style: { colors: simonaTheme.neutral[500], fontSize: '12px' },
-        formatter: (val) => val.toLocaleString('id-ID'),
-      },
+      labels: { style: { colors: simonaTheme.neutral[500], fontSize: "12px" } },
     },
     tooltip: {
       theme: "light",
       style: { fontFamily: simonaTheme.typography.fontFamily },
-      y: { formatter: (val) => `Rp ${val.toLocaleString('id-ID')} Miliar` },
+      y: { formatter: (val) => `Rp ${val.toLocaleString("id-ID")} Miliar` },
     },
-    legend: {
-      position: "top",
-      fontSize: '13px',
-      labels: { colors: simonaTheme.neutral[600] },
-    },
-    grid: {
-      borderColor: simonaTheme.border.light,
-      strokeDashArray: 4,
-    },
+    legend: { position: "top", fontSize: "13px", labels: { colors: simonaTheme.neutral[600] } },
+    grid: { borderColor: simonaTheme.border.light, strokeDashArray: 4 },
   };
-
-  const lineChartSeries = [
-    {
-      name: "Pagu",
-      data: chartData.pagu || [],
-    },
-    {
-      name: "Realisasi",
-      data: chartData.realisasi || [],
-    },
+  const trendLineSeries = [
+    { name: "Pagu", data: trend.map((t) => toMiliar(t.total_pagu)) },
+    { name: "Realisasi", data: trend.map((t) => toMiliar(t.total_realisasi)) },
   ];
 
-  // Bar chart config: Realisasi %
-  const barChartOptions = {
-    chart: {
-      type: "bar",
-      toolbar: { show: false },
-      fontFamily: simonaTheme.typography.fontFamily,
-    },
+  // ===== Chart: % realisasi per bulan =====
+  const persenBarOptions = {
+    chart: { type: "bar", toolbar: { show: false }, fontFamily: simonaTheme.typography.fontFamily },
     colors: [simonaTheme.chart.primary],
     xaxis: {
-      categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-      labels: {
-        style: { colors: simonaTheme.neutral[500], fontSize: '12px' },
-      },
+      categories: trend.map((t) => BULAN_LABEL[t.bulan] || t.bulan),
+      labels: { style: { colors: simonaTheme.neutral[500], fontSize: "12px" } },
       axisBorder: { show: false },
       axisTicks: { show: false },
     },
     yaxis: {
       title: { text: "Persentase (%)", style: { color: simonaTheme.neutral[600] } },
       max: 100,
+      labels: { style: { colors: simonaTheme.neutral[500], fontSize: "12px" }, formatter: (val) => `${val}%` },
+    },
+    tooltip: { theme: "light", y: { formatter: (val) => `${val.toFixed(1)}%` } },
+    dataLabels: { enabled: false },
+    grid: { borderColor: simonaTheme.border.light, strokeDashArray: 4 },
+    plotOptions: { bar: { borderRadius: 4, columnWidth: "60%" } },
+  };
+  const persenBarSeries = [{ name: "Realisasi %", data: trend.map((t) => t.persen_realisasi) }];
+
+  // ===== Chart: Jenis Kegiatan Anggaran (per Program) =====
+  const jenisBarOptions = {
+    chart: { type: "bar", toolbar: { show: false }, fontFamily: simonaTheme.typography.fontFamily },
+    colors: [simonaTheme.chart.primary, simonaTheme.chart.success],
+    plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: "55%" } },
+    xaxis: {
+      categories: jenisKegiatan.map((j) => j.nama),
       labels: {
-        style: { colors: simonaTheme.neutral[500], fontSize: '12px' },
-        formatter: (val) => `${val}%`,
+        style: { colors: simonaTheme.neutral[500], fontSize: "12px" },
+        formatter: (val) => `${val}`,
       },
+      title: { text: "Miliar (Rp)", style: { color: simonaTheme.neutral[600] } },
     },
     tooltip: {
       theme: "light",
-      style: { fontFamily: simonaTheme.typography.fontFamily },
-      y: { formatter: (val) => `${val.toFixed(1)}%` },
+      y: { formatter: (val) => `Rp ${val.toLocaleString("id-ID")} Miliar` },
     },
-    dataLabels: {
-      enabled: false,
-    },
-    grid: {
-      borderColor: simonaTheme.border.light,
-      strokeDashArray: 4,
-    },
-    plotOptions: {
-      bar: {
-        borderRadius: 4,
-        columnWidth: '60%',
-      },
-    },
+    dataLabels: { enabled: false },
+    legend: { position: "top", fontSize: "13px", labels: { colors: simonaTheme.neutral[600] } },
+    grid: { borderColor: simonaTheme.border.light, strokeDashArray: 4 },
   };
-
-  const barChartSeries = [
-    {
-      name: "Realisasi %",
-      data: realisasiPercent.persen || [],
-    },
+  const jenisBarSeries = [
+    { name: "Pagu", data: jenisKegiatan.map((j) => toMiliar(j.pagu)) },
+    { name: "Realisasi", data: jenisKegiatan.map((j) => toMiliar(j.realisasi)) },
   ];
 
-  // Top Kegiatan table columns
-  const columns = [
+  // ===== Table: Top Satker realisasi terbesar =====
+  const topSatkerColumns = [
     {
-      title: "Unit Kerja",
-      dataIndex: "nm_unit",
-      key: "nm_unit",
+      title: "Satker / UPT",
+      dataIndex: "deskripsi_satker",
+      key: "deskripsi_satker",
       render: (text) => <Text strong>{text}</Text>,
     },
     {
-      title: "Pagu (Miliar Rp)",
-      dataIndex: "pagu",
-      key: "pagu",
-      render: (value) => (
-        <Text>
-          {parseFloat(value).toLocaleString("id-ID", {
-            maximumFractionDigits: 2,
-          })}
-        </Text>
-      ),
+      title: "Pagu",
+      dataIndex: "total_pagu",
+      key: "total_pagu",
       align: "right",
+      render: (v) => formatRupiah(v),
     },
     {
-      title: "Realisasi (Miliar Rp)",
-      dataIndex: "realisasi",
-      key: "realisasi",
-      render: (value) => (
-        <Text>
-          {parseFloat(value).toLocaleString("id-ID", {
-            maximumFractionDigits: 2,
-          })}
-        </Text>
-      ),
+      title: "Realisasi",
+      dataIndex: "total_realisasi",
+      key: "total_realisasi",
       align: "right",
+      render: (v) => formatRupiah(v),
     },
     {
       title: "% Realisasi",
-      key: "percent",
-      render: (_, record) => {
-        const percent = record.pagu > 0 ? ((record.realisasi / record.pagu) * 100).toFixed(1) : 0;
+      dataIndex: "persen_realisasi",
+      key: "persen_realisasi",
+      align: "center",
+      render: (percent) => {
         let color = "green";
         if (percent < 50) color = "red";
         else if (percent < 75) color = "orange";
         return <Text style={{ color, fontWeight: "bold" }}>{percent}%</Text>;
       },
-      align: "center",
     },
   ];
 
-  const paguGrowth = summary.total_pagu > 0 ? 12 : 0;
-  const realisasiGrowth = summary.total_realisasi > 0 ? 8 : 0;
+  const periodOptions = periods.map((p) => ({
+    value: `${p.bulan}-${p.tahun_anggaran}`,
+    label: `${BULAN_LABEL[p.bulan] || p.bulan} ${p.tahun_anggaran}`,
+  }));
 
   return (
     <Container>
       <Header>
         <Title level={2} style={{ margin: 0 }}>
-          Dashboard SPM
+          Dashboard Eksekutif — Realisasi Anggaran
         </Title>
         <ActionButtons>
           <Select
-            value={tahun}
-            onChange={setTahun}
-            style={{ width: 150 }}
-            options={Array.from({ length: 5 }, (_, i) => ({
-              label: currentYear - i,
-              value: currentYear - i,
-            }))}
+            value={selectedPeriod}
+            onChange={setSelectedPeriod}
+            style={{ width: 160 }}
+            placeholder="Pilih periode"
+            options={periodOptions}
           />
           <Tooltip title="Refresh">
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={fetchDashboardData}
-              loading={loading}
-            />
-          </Tooltip>
-          <Tooltip title="Filter">
-            <Button icon={<FilterOutlined />} />
-          </Tooltip>
-          <Tooltip title="Export">
-            <Button icon={<DownloadOutlined />} />
-          </Tooltip>
-          <Tooltip title="Settings">
-            <Button icon={<SettingOutlined />} />
+            <Button icon={<ReloadOutlined />} onClick={fetchDashboardData} loading={loading} />
           </Tooltip>
         </ActionButtons>
       </Header>
@@ -369,83 +319,72 @@ function Dashboard() {
         />
       )}
 
-      <Spin spinning={loading} tip="Loading dashboard...">
-        {/* Summary Cards */}
+      <Spin spinning={loading} tip="Memuat dashboard...">
+        {/* KPI Cards */}
         <StatsRow gutter={[24, 24]}>
           <Col xs={24} sm={12} lg={6}>
             <StatisticCard gradient={`linear-gradient(135deg, ${simonaTheme.primary[500]} 0%, ${simonaTheme.primary[600]} 100%)`}>
-              <Statistic
-                title="Total Pagu"
-                value={parseFloat(summary.total_pagu).toLocaleString("id-ID")}
-                suffix="Miliar"
-                prefix={<ArrowUpOutlined />}
-              />
+              <Statistic title="Total Pagu" value={formatRupiah(summary.total_pagu)} />
             </StatisticCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
             <StatisticCard gradient={`linear-gradient(135deg, ${simonaTheme.success[400]} 0%, ${simonaTheme.success[500]} 100%)`}>
-              <Statistic
-                title="Total Realisasi"
-                value={parseFloat(summary.total_realisasi).toLocaleString("id-ID")}
-                suffix="Miliar"
-              />
+              <Statistic title="Total Realisasi" value={formatRupiah(summary.total_realisasi)} />
             </StatisticCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
             <StatisticCard gradient={`linear-gradient(135deg, ${simonaTheme.warning[400]} 0%, ${simonaTheme.warning[500]} 100%)`}>
-              <Statistic
-                title="Satuan Kerja"
-                value={summary.total_unit}
-                suffix="Unit"
-              />
+              <Statistic title="Sisa Anggaran" value={formatRupiah(summary.total_sisa)} />
             </StatisticCard>
           </Col>
           <Col xs={24} sm={12} lg={6}>
             <StatisticCard gradient={`linear-gradient(135deg, ${simonaTheme.danger[400]} 0%, ${simonaTheme.danger[500]} 100%)`}>
               <Statistic
-                title="Total Program"
-                value={summary.total_program}
-                suffix="Program"
+                title={`% Realisasi (${summary.jumlah_satker} Satker)`}
+                value={summary.persen_realisasi}
+                suffix="%"
+                prefix={summary.persen_realisasi >= 75 ? <BankOutlined /> : <WalletOutlined />}
               />
             </StatisticCard>
           </Col>
         </StatsRow>
 
-        {/* Charts Row */}
+        {/* Charts Row: tren */}
         <ChartRow gutter={[24, 24]}>
           <Col xs={24} lg={12}>
-            <StyledCard title="Trend Pagu vs Realisasi">
-              <ApexChart
-                options={lineChartOptions}
-                series={lineChartSeries}
-                type="line"
-                height={300}
-              />
+            <StyledCard title="Tren Pagu vs Realisasi per Bulan">
+              <ApexChart options={trendLineOptions} series={trendLineSeries} type="line" height={300} />
             </StyledCard>
           </Col>
           <Col xs={24} lg={12}>
-            <StyledCard title="Realisasi Per Bulan">
+            <StyledCard title="% Realisasi per Bulan">
+              <ApexChart options={persenBarOptions} series={persenBarSeries} type="bar" height={300} />
+            </StyledCard>
+          </Col>
+        </ChartRow>
+
+        {/* Jenis Kegiatan Anggaran */}
+        <ChartRow gutter={[24, 24]}>
+          <Col xs={24}>
+            <StyledCard title="Jenis Kegiatan Anggaran (per Program)">
               <ApexChart
-                options={barChartOptions}
-                series={barChartSeries}
+                options={jenisBarOptions}
+                series={jenisBarSeries}
                 type="bar"
-                height={300}
+                height={Math.max(200, jenisKegiatan.length * 80)}
               />
             </StyledCard>
           </Col>
         </ChartRow>
 
-        {/* Top Kegiatan Table */}
+        {/* Top Satker */}
         <Row gutter={[24, 24]}>
           <Col xs={24}>
-            <StyledCard title="Top 10 Kegiatan Terbesar">
+            <StyledCard title="UPT / Satker — Realisasi Terbesar">
               <Table
-                columns={columns}
-                dataSource={topKegiatan.map((item, idx) => ({
-                  ...item,
-                  key: idx,
-                }))}
-                pagination={{ pageSize: 10, showSizeChanger: false }}
+                columns={topSatkerColumns}
+                dataSource={topSatker.map((item, idx) => ({ ...item, key: idx }))}
+                pagination={false}
                 loading={loading}
                 rowKey="key"
               />

@@ -13,6 +13,7 @@ import { useState, useEffect } from "react";
 import { Switch, Route, Redirect } from "react-router-dom";
 import Dashboard from "./pages/Dashboard";
 import SignInSIMONA from "./pages/SignInSIMONA";
+import SpmUpload from "./pages/SpmUpload";
 import Tables from "./pages/Tables";
 import Billing from "./pages/Billing";
 import Profile from "./pages/Profile";
@@ -55,6 +56,10 @@ function App() {
     setIsAuthenticated(false);
   };
 
+  const handleLoginSuccess = () => {
+    setIsAuthenticated(true);
+  };
+
   if (loading) {
     return <div style={{ padding: "50px", textAlign: "center" }}>Loading...</div>;
   }
@@ -66,7 +71,7 @@ function App() {
           {isAuthenticated ? (
             <Redirect to="/dashboard" />
           ) : (
-            <SignInSIMONA />
+            <SignInSIMONA onLoginSuccess={handleLoginSuccess} />
           )}
         </Route>
 
@@ -79,6 +84,13 @@ function App() {
         
         <ProtectedRoute
           exact
+          path="/spm-upload"
+          component={SpmUpload}
+          isAuthenticated={isAuthenticated}
+        />
+
+        {/* <ProtectedRoute
+          exact
           path="/tables"
           component={Tables}
           isAuthenticated={isAuthenticated}
@@ -90,7 +102,7 @@ function App() {
           component={Billing}
           isAuthenticated={isAuthenticated}
         />
-        
+         */}
         <ProtectedRoute
           exact
           path="/profile"
